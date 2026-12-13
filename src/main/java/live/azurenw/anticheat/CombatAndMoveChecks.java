@@ -37,14 +37,12 @@ public class CombatAndMoveChecks implements Listener {
 
     private final AzureAntiCheat plugin;
 
-    // AutoTotem takibi
     private final Map<UUID, Long> lastTotemPop = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> awaitingTotemRefill = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> fastTotemStreak = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastMoveTime = new ConcurrentHashMap<>();
     private final Map<UUID, Double> lastMoveDist = new ConcurrentHashMap<>();
 
-    // Crystal & Anchor takibi
     private final Map<UUID, Long> lastCrystalPlace = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastCrystalBreak = new ConcurrentHashMap<>();
     private final Map<UUID, Long> prevCrystalInterval = new ConcurrentHashMap<>();
@@ -55,7 +53,6 @@ public class CombatAndMoveChecks implements Listener {
     private final Map<UUID, Long> prevAnchorInterval = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> anchorMacroBuffer = new ConcurrentHashMap<>();
 
-    // KillAura & Movement bufferlari
     private final Map<UUID, UUID> lastAttackTarget = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastAttackTime = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> reachBuffer = new ConcurrentHashMap<>();
@@ -68,7 +65,6 @@ public class CombatAndMoveChecks implements Listener {
     public CombatAndMoveChecks(AzureAntiCheat plugin) {
         this.plugin = plugin;
 
-        // Her 2 tick'te bir totem yenileme hizini dogrudan slot uzerinden denetle
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             long now = System.currentTimeMillis();
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -150,7 +146,6 @@ public class CombatAndMoveChecks implements Listener {
         long now = System.currentTimeMillis();
         long sincePop = now - lastTotemPop.getOrDefault(uuid, 0L);
 
-        // Envanter acikken aktif olarak yuruyorsa/kosuyorsa (InventoryMove + AutoTotem)
         long sinceMove = now - lastMoveTime.getOrDefault(uuid, 0L);
         double moveDist = lastMoveDist.getOrDefault(uuid, 0.0);
         if (sinceMove < 65L && moveDist > 0.14 && p.isOnGround() && (now - lastVelocityGrace.getOrDefault(uuid, 0L)) > 1500L) {
@@ -171,9 +166,8 @@ public class CombatAndMoveChecks implements Listener {
         if (e.getBlockPlaced().getType() == Material.RESPAWN_ANCHOR) {
             lastAnchorPlace.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
+            }
+                    @EventHandler(priority = EventPriority.MONITOR)
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
         Player p = e.getPlayer();
@@ -200,7 +194,6 @@ public class CombatAndMoveChecks implements Listener {
                 }
             }
 
-            // Mobil makrolar 20-25ms yapabildigi icin 18ms alti veya robotik sabit aralik kontrol edilir
             if (item != null && item.getType() == Material.GLOWSTONE) {
                 lastAnchorCharge.put(uuid, now);
                 long sincePlace = now - lastAnchorPlace.getOrDefault(uuid, 0L);
@@ -244,7 +237,6 @@ public class CombatAndMoveChecks implements Listener {
             long sinceLastBreak = now - lastCrystalBreak.getOrDefault(uuid, 0L);
             lastCrystalBreak.put(uuid, now);
 
-            // Tek seferlik 4ms paket birikmesini es gecer, ardisik veya robotik sabit makro dongusunu yakalar
             if (sincePlace >= 0 && sincePlace < 28L) {
                 long prev = prevCrystalInterval.getOrDefault(uuid, -1L);
                 prevCrystalInterval.put(uuid, sincePlace);
@@ -436,4 +428,14 @@ public class CombatAndMoveChecks implements Listener {
         lastAnchorCharge.remove(uuid);
         prevAnchorInterval.remove(uuid);
         anchorMacroBuffer.remove(uuid);
-        lastAttackTarget
+        lastAttackTarget.remove(uuid);
+        lastAttackTime.remove(uuid);
+        reachBuffer.remove(uuid);
+        angleBuffer.remove(uuid);
+        lastVelocityGrace.remove(uuid);
+        airTicks.remove(uuid);
+        flyBuffer.remove(uuid);
+        boatAirTicks.remove(uuid);
+    }
+                    }
+                    
