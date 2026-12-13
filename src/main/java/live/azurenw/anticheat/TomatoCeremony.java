@@ -1,5 +1,6 @@
 package live.azurenw.anticheat;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -13,12 +14,14 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -44,7 +47,8 @@ public class TomatoCeremony {
             Vector rightVec,
             Vector fwdVec,
             ItemDisplay head,
-            BlockDisplay torso,
+            ItemDisplay chestArmor,
+            BlockDisplay torsoCore,
             BlockDisplay leftArm,
             BlockDisplay rightArm,
             BlockDisplay leftLeg,
@@ -139,10 +143,20 @@ public class TomatoCeremony {
     private ItemStack buildSkinnedHead(Player donor) {
         ItemStack head = new ItemStack(Material.PLAYER_HEAD);
         if (head.getItemMeta() instanceof SkullMeta meta) {
-            meta.setPlayerProfile(donor.getPlayerProfile());
+            PlayerProfile profile = donor.getPlayerProfile();
+            meta.setPlayerProfile(profile);
             head.setItemMeta(meta);
         }
         return head;
+    }
+
+    private ItemStack buildTunic(Color color) {
+        ItemStack tunic = new ItemStack(Material.LEATHER_CHESTPLATE);
+        if (tunic.getItemMeta() instanceof LeatherArmorMeta meta) {
+            meta.setColor(color);
+            tunic.setItemMeta(meta);
+        }
+        return tunic;
     }
 
     private <T extends Display> T track(UUID targetUuid, T entity) {
@@ -164,9 +178,8 @@ public class TomatoCeremony {
         if (entity.isValid()) {
             entity.remove();
         }
-    }
-
-    private CloneFigure spawnClone(UUID targetUuid, Location loc, Location targetLoc, Player donor, int colorIndex) {
+            }
+        private CloneFigure spawnClone(UUID targetUuid, Location loc, Location targetLoc, Player donor, int colorIndex) {
         World w = loc.getWorld();
         double dx = targetLoc.getX() - loc.getX();
         double dz = targetLoc.getZ() - loc.getZ();
@@ -175,85 +188,102 @@ public class TomatoCeremony {
         Vector fwd = new Vector(dx, 0, dz).normalize();
         Vector right = new Vector(-fwd.getZ(), 0, fwd.getX()).normalize();
 
-        Material shirtMat = switch (colorIndex) {
-            case 0 -> Material.LIGHT_BLUE_CONCRETE;
-            case 1 -> Material.EMERALD_BLOCK;
-            default -> Material.GOLD_BLOCK;
+        Color shirtColor = switch (colorIndex) {
+            case 0 -> Color.fromRGB(0x0EA5E9);
+            case 1 -> Color.fromRGB(0x10B981);
+            default -> Color.fromRGB(0xF59E0B);
+        };
+        Material shirtCoreMat = switch (colorIndex) {
+            case 0 -> Material.LIGHT_BLUE_CONCRETE_POWDER;
+            case 1 -> Material.LIME_CONCRETE_POWDER;
+            default -> Material.YELLOW_CONCRETE_POWDER;
         };
 
         ItemStack skull = buildSkinnedHead(donor);
-        ItemDisplay head = track(targetUuid, w.spawn(loc.clone().add(0, 1.62, 0), ItemDisplay.class, id -> {
+        ItemDisplay head = track(targetUuid, w.spawn(loc.clone().add(0, 1.44, 0), ItemDisplay.class, id -> {
             id.setItemStack(skull);
             id.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.HEAD);
             id.setTransformation(new Transformation(
-                    new Vector3f(0f, -0.35f, 0f),
+                    new Vector3f(0f, 0.24f, 0f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        BlockDisplay torso = track(targetUuid, w.spawn(loc.clone().add(0, 1.05, 0), BlockDisplay.class, bd -> {
-            bd.setBlock(shirtMat.createBlockData());
+        ItemStack tunic = buildTunic(shirtColor);
+        ItemDisplay chestArmor = track(targetUuid, w.spawn(loc.clone().add(0, 1.12, 0), ItemDisplay.class, id -> {
+            id.setItemStack(tunic);
+            id.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            id.setTransformation(new Transformation(
+                    new Vector3f(0f, 0f, 0f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        BlockDisplay torsoCore = track(targetUuid, w.spawn(loc.clone().add(0, 0.74, 0), BlockDisplay.class, bd -> {
+            bd.setBlock(shirtCoreMat.createBlockData());
             bd.setTransformation(new Transformation(
-                    new Vector3f(-0.22f, -0.32f, -0.12f),
+                    new Vector3f(-0.22f, 0f, -0.11f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        Location lArmLoc = loc.clone().add(right.clone().multiply(-0.33)).add(0, 1.05, 0);
+        Location lArmLoc = loc.clone().add(right.clone().multiply(-0.33)).add(0, 1.40, 0);
         BlockDisplay leftArm = track(targetUuid, w.spawn(lArmLoc, BlockDisplay.class, bd -> {
-            bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
+            bd.setBlock(Material.TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
-                    new Vector3f(-0.09f, -0.30f, -0.09f),
+                    new Vector3f(-0.09f, -0.64f, -0.09f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        Location rArmLoc = loc.clone().add(right.clone().multiply(0.33)).add(0, 1.32, 0);
+        Location rArmLoc = loc.clone().add(right.clone().multiply(0.33)).add(0, 1.40, 0);
         BlockDisplay rightArm = track(targetUuid, w.spawn(rArmLoc, BlockDisplay.class, bd -> {
-            bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
+            bd.setBlock(Material.TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
-                    new Vector3f(-0.09f, -0.52f, -0.09f),
+                    new Vector3f(-0.09f, -0.64f, -0.09f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        Location lLegLoc = loc.clone().add(right.clone().multiply(-0.12)).add(0, 0.38, 0);
+        Location lLegLoc = loc.clone().add(right.clone().multiply(-0.12)).add(0, 0.74, 0);
         BlockDisplay leftLeg = track(targetUuid, w.spawn(lLegLoc, BlockDisplay.class, bd -> {
-            bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
+            bd.setBlock(Material.CYAN_TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
-                    new Vector3f(-0.10f, -0.38f, -0.10f),
+                    new Vector3f(-0.10f, -0.74f, -0.10f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        Location rLegLoc = loc.clone().add(right.clone().multiply(0.12)).add(0, 0.38, 0);
+        Location rLegLoc = loc.clone().add(right.clone().multiply(0.12)).add(0, 0.74, 0);
         BlockDisplay rightLeg = track(targetUuid, w.spawn(rLegLoc, BlockDisplay.class, bd -> {
-            bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
+            bd.setBlock(Material.CYAN_TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
-                    new Vector3f(-0.10f, -0.38f, -0.10f),
+                    new Vector3f(-0.10f, -0.74f, -0.10f),
                     new AxisAngle4f(faceYaw, 0f, 1f, 0f),
                     new Vector3f(0.01f, 0.01f, 0.01f),
                     new AxisAngle4f()
             ));
         }));
 
-        TextDisplay tag = track(targetUuid, w.spawn(loc.clone().add(0, 2.22, 0), TextDisplay.class, td -> {
+        TextDisplay tag = track(targetUuid, w.spawn(loc.clone().add(0, 2.15, 0), TextDisplay.class, td -> {
             td.setBillboard(Display.Billboard.CENTER);
             td.setSeeThrough(true);
             td.text(plugin.getLegacy().deserialize("&e&l" + donor.getName() + " &c🍅"));
         }));
 
-        return new CloneFigure(loc, faceYaw, right, fwd, head, torso, leftArm, rightArm, leftLeg, rightLeg, tag);
+        return new CloneFigure(loc, faceYaw, right, fwd, head, chestArmor, torsoCore, leftArm, rightArm, leftLeg, rightLeg, tag);
     }
 
     private void applyPose(CloneFigure cf, float scale, float armPitchRad) {
@@ -261,19 +291,29 @@ public class TomatoCeremony {
             cf.head().setInterpolationDelay(0);
             cf.head().setInterpolationDuration(3);
             cf.head().setTransformation(new Transformation(
-                    new Vector3f(0f, 0f, 0f),
+                    new Vector3f(0f, 0.24f * scale, 0f),
                     new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
-                    new Vector3f(0.95f * scale, 0.95f * scale, 0.95f * scale),
+                    new Vector3f(0.54f * scale, 0.54f * scale, 0.54f * scale),
                     new AxisAngle4f()
             ));
         }
-        if (cf.torso().isValid()) {
-            cf.torso().setInterpolationDelay(0);
-            cf.torso().setInterpolationDuration(3);
-            cf.torso().setTransformation(new Transformation(
-                    new Vector3f(-0.22f * scale, -0.32f * scale, -0.12f * scale),
+        if (cf.chestArmor().isValid()) {
+            cf.chestArmor().setInterpolationDelay(0);
+            cf.chestArmor().setInterpolationDuration(3);
+            cf.chestArmor().setTransformation(new Transformation(
+                    new Vector3f(0f, 0f, 0f),
+                    new Quaternionf().rotateY(cf.faceYaw() + (float) Math.PI),
+                    new Vector3f(0.88f * scale, 0.88f * scale, 0.88f * scale),
+                    new Quaternionf()
+            ));
+        }
+        if (cf.torsoCore().isValid()) {
+            cf.torsoCore().setInterpolationDelay(0);
+            cf.torsoCore().setInterpolationDuration(3);
+            cf.torsoCore().setTransformation(new Transformation(
+                    new Vector3f(-0.22f * scale, 0f, -0.11f * scale),
                     new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
-                    new Vector3f(0.44f * scale, 0.64f * scale, 0.24f * scale),
+                    new Vector3f(0.44f * scale, 0.68f * scale, 0.22f * scale),
                     new AxisAngle4f()
             ));
         }
@@ -281,27 +321,27 @@ public class TomatoCeremony {
             cf.leftArm().setInterpolationDelay(0);
             cf.leftArm().setInterpolationDuration(3);
             cf.leftArm().setTransformation(new Transformation(
-                    new Vector3f(-0.09f * scale, -0.30f * scale, -0.09f * scale),
-                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
-                    new Vector3f(0.18f * scale, 0.60f * scale, 0.18f * scale),
-                    new AxisAngle4f(-0.18f, 1f, 0f, 0f)
+                    new Vector3f(-0.09f * scale, -0.64f * scale, -0.09f * scale),
+                    new Quaternionf().rotateY(cf.faceYaw()).rotateX(-0.15f),
+                    new Vector3f(0.18f * scale, 0.66f * scale, 0.18f * scale),
+                    new Quaternionf()
             ));
         }
         if (cf.rightArm().isValid()) {
             cf.rightArm().setInterpolationDelay(0);
             cf.rightArm().setInterpolationDuration(3);
             cf.rightArm().setTransformation(new Transformation(
-                    new Vector3f(-0.09f * scale, -0.52f * scale, -0.09f * scale),
-                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
-                    new Vector3f(0.18f * scale, 0.60f * scale, 0.18f * scale),
-                    new AxisAngle4f(armPitchRad, 1f, 0f, 0f)
+                    new Vector3f(-0.09f * scale, -0.64f * scale, -0.09f * scale),
+                    new Quaternionf().rotateY(cf.faceYaw()).rotateX(armPitchRad),
+                    new Vector3f(0.18f * scale, 0.66f * scale, 0.18f * scale),
+                    new Quaternionf()
             ));
         }
         if (cf.leftLeg().isValid()) {
             cf.leftLeg().setInterpolationDelay(0);
             cf.leftLeg().setInterpolationDuration(3);
             cf.leftLeg().setTransformation(new Transformation(
-                    new Vector3f(-0.10f * scale, -0.38f * scale, -0.10f * scale),
+                    new Vector3f(-0.10f * scale, -0.74f * scale, -0.10f * scale),
                     new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
                     new Vector3f(0.20f * scale, 0.74f * scale, 0.20f * scale),
                     new AxisAngle4f()
@@ -311,7 +351,7 @@ public class TomatoCeremony {
             cf.rightLeg().setInterpolationDelay(0);
             cf.rightLeg().setInterpolationDuration(3);
             cf.rightLeg().setTransformation(new Transformation(
-                    new Vector3f(-0.10f * scale, -0.38f * scale, -0.10f * scale),
+                    new Vector3f(-0.10f * scale, -0.74f * scale, -0.10f * scale),
                     new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
                     new Vector3f(0.20f * scale, 0.74f * scale, 0.20f * scale),
                     new AxisAngle4f()
@@ -320,7 +360,10 @@ public class TomatoCeremony {
     }
 
     private void removeClone(CloneFigure cf) {
-        Display[] parts = {cf.head(), cf.torso(), cf.leftArm(), cf.rightArm(), cf.leftLeg(), cf.rightLeg(), cf.nameTag()};
+        Display[] parts = {
+                cf.head(), cf.chestArmor(), cf.torsoCore(),
+                cf.leftArm(), cf.rightArm(), cf.leftLeg(), cf.rightLeg(), cf.nameTag()
+        };
         for (Display d : parts) {
             if (d != null) {
                 activeDisplays.remove(d);
@@ -481,4 +524,5 @@ public class TomatoCeremony {
 
         activeTasks.put(uuid, task);
     }
-                                                 }
+                            }
+                    
