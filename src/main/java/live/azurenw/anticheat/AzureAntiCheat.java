@@ -8,6 +8,8 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -208,7 +210,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             }
         }
     }
-            private void checkBanCommandAndRelease(String rawCommand) {
+
+    private void checkBanCommandAndRelease(String rawCommand) {
         String clean = rawCommand.startsWith("/") ? rawCommand.substring(1).trim() : rawCommand.trim();
         String[] parts = clean.split("\\s+");
         if (parts.length < 2) return;
@@ -273,7 +276,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean onTespitCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
+    private boolean onTespitCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission("azurenw.admin") && !sender.isOp()) {
             sender.sendMessage(legacy.deserialize("&c&lᴀᴢᴜʀᴇɴᴡ &8» &7Bu komut için yetkin yok."));
             return true;
@@ -323,4 +326,4 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-        }
+}
