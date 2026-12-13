@@ -13,7 +13,6 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
@@ -118,14 +117,11 @@ public class TomatoCeremony {
 
         Mannequin npc = track(targetUuid, w.spawn(spawnLoc, Mannequin.class, m -> {
             m.setProfile(donor.getPlayerProfile());
-            m.setAI(false);
             m.setGravity(false);
             m.setSilent(true);
             m.setInvulnerable(true);
-            m.setCollidable(false);
             m.setCustomNameVisible(false);
             m.setRotation(yaw, -8f);
-            m.getEquipment().setItem(EquipmentSlot.HAND, new ItemStack(Material.APPLE));
         }));
 
         TextDisplay tag = track(targetUuid, w.spawn(loc.clone().add(0, 2.15, 0), TextDisplay.class, td -> {
@@ -141,8 +137,6 @@ public class TomatoCeremony {
     private void launchSmoothTomato(UUID targetUuid, CloneNpc cf, Player target, Location targetLoc) {
         World w = targetLoc.getWorld();
         if (w == null) return;
-
-        if (cf.npc().isValid()) cf.npc().swingMainHand();
 
         Location start = cf.baseLoc().clone()
                 .add(cf.rightVec().clone().multiply(0.32))
@@ -258,4 +252,4 @@ public class TomatoCeremony {
 
         activeTasks.put(uuid, task);
     }
-        }
+                                     }
