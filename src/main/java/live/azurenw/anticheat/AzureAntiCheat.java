@@ -234,8 +234,15 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBanCommandPlayer(PlayerCommandPreprocessEvent e) {
         checkBanCommandAndRelease(e.getMessage());
-        if (isPunished(e.getPlayer().getUniqueId())) {
-            e.setCancelled(true);
+        Player p = e.getPlayer();
+        if (isPunished(p.getUniqueId())) {
+            String raw = e.getMessage().toLowerCase(Locale.ROOT).trim();
+            boolean isAdminEscape = (p.hasPermission("azurenw.admin") || p.isOp())
+                    && (raw.startsWith("/tespit") || raw.startsWith("/ac") || raw.startsWith("/anticheat")
+                    || raw.startsWith("/yasakla") || raw.startsWith("/ban"));
+            if (!isAdminEscape) {
+                e.setCancelled(true);
+            }
         }
     }
 
@@ -312,8 +319,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             return true;
         }
 
-        if (sub.equals("temizle") && args.length >= 2) {
-            Player target = Bukkit.getPlayer(args[1]);
+        if (sub.equals("temizle")) {
+            Player target = args.length >= 2 ? Bukkit.getPlayer(args[1]) : (sender instanceof Player p ? p : null);
             if (target != null) {
                 violations.remove(target.getUniqueId());
                 if (isPunished(target.getUniqueId())) {
@@ -322,6 +329,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
                 } else {
                     sender.sendMessage(legacy.deserialize("&a&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7uyarıları sıfırlandı."));
                 }
+            } else {
+                sender.sendMessage(legacy.deserialize("&cOyuncu bulunamadı!"));
             }
             return true;
         }
@@ -329,5 +338,4 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-            }
-            
+}
