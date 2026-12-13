@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class AzureAntiCheat extends JavaPlugin implements Listener {
 
+    public static final int MAX_FLAGS = 10;
+
     private final LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
     private final Map<UUID, Map<String, Integer>> violations = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenCheaters = new ConcurrentHashMap<>();
@@ -59,8 +61,9 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             for (var map : violations.values()) {
                 map.replaceAll((k, v) -> Math.max(0, v - 1));
+                map.entrySet().removeIf(entry -> entry.getValue() <= 0);
             }
-        }, 900L, 900L);
+        }, 400L, 400L);
     }
 
     @Override
@@ -90,7 +93,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
 
         Component alert = legacy.deserialize(
                 "&b&lᴀᴢᴜʀᴇɴᴡ &8» &e" + player.getName() + " &7başarısız oldu: &c" + check
-                        + " &8(&e" + vl + "/3&8) &7[" + detail + "]"
+                        + " &8(&e" + vl + "/" + MAX_FLAGS + "&8) &7[" + detail + "]"
         );
         Bukkit.getConsoleSender().sendMessage(alert);
         for (Player staff : Bukkit.getOnlinePlayers()) {
@@ -99,7 +102,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             }
         }
 
-        if (vl >= 3) {
+        if (vl >= MAX_FLAGS) {
             playerVls.clear();
             startPunishment(player, check, false);
         }
@@ -326,4 +329,5 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-}
+            }
+            
