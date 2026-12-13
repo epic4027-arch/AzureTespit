@@ -1,0 +1,388 @@
+package live.azurenw.anticheat;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class TomatoCeremony {
+
+    private final AzureAntiCheat plugin;
+    private final Set<Display> activeDisplays = ConcurrentHashMap.newKeySet();
+
+    private record CloneFigure(
+            Location baseLoc,
+            float faceYaw,
+            Vector rightVec,
+            Vector fwdVec,
+            ItemDisplay head,
+            BlockDisplay torso,
+            BlockDisplay leftArm,
+            BlockDisplay rightArm,
+            BlockDisplay leftLeg,
+            BlockDisplay rightLeg,
+            TextDisplay nameTag
+    ) {}
+
+    public TomatoCeremony(AzureAntiCheat plugin) {
+        this.plugin = plugin;
+    }
+
+    public void cleanupAll() {
+        for (Display d : activeDisplays) {
+            if (d != null && d.isValid()) d.remove();
+        }
+        activeDisplays.clear();
+    }
+
+    private List<Player> pickThreeRandomPlayers(Player target) {
+        List<Player> pool = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!p.getUniqueId().equals(target.getUniqueId())) {
+                pool.add(p);
+            }
+        }
+        Collections.shuffle(pool);
+        if (pool.isEmpty()) {
+            pool.add(target);
+        }
+        List<Player> chosen = new ArrayList<>(3);
+        for (int i = 0; i < 3; i++) {
+            chosen.add(pool.get(i % pool.size()));
+        }
+        return chosen;
+    }
+
+    private ItemStack buildSkinnedHead(Player donor) {
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        if (head.getItemMeta() instanceof SkullMeta meta) {
+            meta.setPlayerProfile(donor.getPlayerProfile());
+            head.setItemMeta(meta);
+        }
+        return head;
+    }
+
+    private <T extends Display> T track(T entity) {
+        entity.setBrightness(new Display.Brightness(15, 15));
+        entity.setInterpolationDelay(0);
+        entity.setInterpolationDuration(3);
+        activeDisplays.add(entity);
+        return entity;
+    }
+
+    private CloneFigure spawnClone(Location loc, Location targetLoc, Player donor, int colorIndex) {
+        World w = loc.getWorld();
+        double dx = targetLoc.getX() - loc.getX();
+        double dz = targetLoc.getZ() - loc.getZ();
+        float faceYaw = (float) Math.atan2(-dx, -dz);
+
+        Vector fwd = new Vector(dx, 0, dz).normalize();
+        Vector right = new Vector(-fwd.getZ(), 0, fwd.getX()).normalize();
+
+        Material shirtMat = switch (colorIndex) {
+            case 0 -> Material.LIGHT_BLUE_CONCRETE;
+            case 1 -> Material.EMERALD_BLOCK;
+            default -> Material.GOLD_BLOCK;
+        };
+
+        ItemStack skull = buildSkinnedHead(donor);
+        ItemDisplay head = track(w.spawn(loc.clone().add(0, 1.62, 0), ItemDisplay.class, id -> {
+            id.setItemStack(skull);
+            id.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.HEAD);
+            id.setTransformation(new Transformation(
+                    new Vector3f(0f, -0.35f, 0f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        BlockDisplay torso = track(w.spawn(loc.clone().add(0, 1.05, 0), BlockDisplay.class, bd -> {
+            bd.setBlock(shirtMat.createBlockData());
+            bd.setTransformation(new Transformation(
+                    new Vector3f(-0.22f, -0.32f, -0.12f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        Location lArmLoc = loc.clone().add(right.clone().multiply(-0.33)).add(0, 1.05, 0);
+        BlockDisplay leftArm = track(w.spawn(lArmLoc, BlockDisplay.class, bd -> {
+            bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
+            bd.setTransformation(new Transformation(
+                    new Vector3f(-0.09f, -0.30f, -0.09f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        Location rArmLoc = loc.clone().add(right.clone().multiply(0.33)).add(0, 1.32, 0);
+        BlockDisplay rightArm = track(w.spawn(rArmLoc, BlockDisplay.class, bd -> {
+            bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
+            bd.setTransformation(new Transformation(
+                    new Vector3f(-0.09f, -0.52f, -0.09f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        Location lLegLoc = loc.clone().add(right.clone().multiply(-0.12)).add(0, 0.38, 0);
+        BlockDisplay leftLeg = track(w.spawn(lLegLoc, BlockDisplay.class, bd -> {
+            bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
+            bd.setTransformation(new Transformation(
+                    new Vector3f(-0.10f, -0.38f, -0.10f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        Location rLegLoc = loc.clone().add(right.clone().multiply(0.12)).add(0, 0.38, 0);
+        BlockDisplay rightLeg = track(w.spawn(rLegLoc, BlockDisplay.class, bd -> {
+            bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
+            bd.setTransformation(new Transformation(
+                    new Vector3f(-0.10f, -0.38f, -0.10f),
+                    new AxisAngle4f(faceYaw, 0f, 1f, 0f),
+                    new Vector3f(0.01f, 0.01f, 0.01f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        TextDisplay tag = track(w.spawn(loc.clone().add(0, 2.22, 0), TextDisplay.class, td -> {
+            td.setBillboard(Display.Billboard.CENTER);
+            td.setSeeThrough(true);
+            td.text(plugin.getLegacy().deserialize("&e&l" + donor.getName() + " &c🍅"));
+        }));
+
+        return new CloneFigure(loc, faceYaw, right, fwd, head, torso, leftArm, rightArm, leftLeg, rightLeg, tag);
+    }
+      private void applyPose(CloneFigure cf, float scale, float armPitchRad) {
+        if (cf.head().isValid()) {
+            cf.head().setInterpolationDelay(0);
+            cf.head().setInterpolationDuration(3);
+            cf.head().setTransformation(new Transformation(
+                    new Vector3f(0f, 0f, 0f),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.95f * scale, 0.95f * scale, 0.95f * scale),
+                    new AxisAngle4f()
+            ));
+        }
+        if (cf.torso().isValid()) {
+            cf.torso().setInterpolationDelay(0);
+            cf.torso().setInterpolationDuration(3);
+            cf.torso().setTransformation(new Transformation(
+                    new Vector3f(-0.22f * scale, -0.32f * scale, -0.12f * scale),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.44f * scale, 0.64f * scale, 0.24f * scale),
+                    new AxisAngle4f()
+            ));
+        }
+        if (cf.leftArm().isValid()) {
+            cf.leftArm().setInterpolationDelay(0);
+            cf.leftArm().setInterpolationDuration(3);
+            cf.leftArm().setTransformation(new Transformation(
+                    new Vector3f(-0.09f * scale, -0.30f * scale, -0.09f * scale),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.18f * scale, 0.60f * scale, 0.18f * scale),
+                    new AxisAngle4f(-0.18f, 1f, 0f, 0f)
+            ));
+        }
+        if (cf.rightArm().isValid()) {
+            cf.rightArm().setInterpolationDelay(0);
+            cf.rightArm().setInterpolationDuration(3);
+            cf.rightArm().setTransformation(new Transformation(
+                    new Vector3f(-0.09f * scale, -0.52f * scale, -0.09f * scale),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.18f * scale, 0.60f * scale, 0.18f * scale),
+                    new AxisAngle4f(armPitchRad, 1f, 0f, 0f)
+            ));
+        }
+        if (cf.leftLeg().isValid()) {
+            cf.leftLeg().setInterpolationDelay(0);
+            cf.leftLeg().setInterpolationDuration(3);
+            cf.leftLeg().setTransformation(new Transformation(
+                    new Vector3f(-0.10f * scale, -0.38f * scale, -0.10f * scale),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.20f * scale, 0.74f * scale, 0.20f * scale),
+                    new AxisAngle4f()
+            ));
+        }
+        if (cf.rightLeg().isValid()) {
+            cf.rightLeg().setInterpolationDelay(0);
+            cf.rightLeg().setInterpolationDuration(3);
+            cf.rightLeg().setTransformation(new Transformation(
+                    new Vector3f(-0.10f * scale, -0.38f * scale, -0.10f * scale),
+                    new AxisAngle4f(cf.faceYaw(), 0f, 1f, 0f),
+                    new Vector3f(0.20f * scale, 0.74f * scale, 0.20f * scale),
+                    new AxisAngle4f()
+            ));
+        }
+    }
+
+    private void removeClone(CloneFigure cf) {
+        Display[] parts = {cf.head(), cf.torso(), cf.leftArm(), cf.rightArm(), cf.leftLeg(), cf.rightLeg(), cf.nameTag()};
+        for (Display d : parts) {
+            if (d != null && d.isValid()) {
+                activeDisplays.remove(d);
+                d.remove();
+            }
+        }
+    }
+
+    private void launchSmoothTomato(CloneFigure cf, Player target, Location targetLoc) {
+        World w = targetLoc.getWorld();
+        Location start = cf.baseLoc().clone()
+                .add(cf.rightVec().clone().multiply(0.35))
+                .add(cf.fwdVec().clone().multiply(0.45))
+                .add(0, 1.45, 0);
+        Location end = targetLoc.clone().add(0, 1.35, 0);
+
+        w.playSound(start, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.85f);
+        ItemDisplay tomato = track(w.spawn(start, ItemDisplay.class, id -> {
+            id.setItemStack(new ItemStack(Material.APPLE));
+            id.setBillboard(Display.Billboard.CENTER);
+            id.setInterpolationDelay(0);
+            id.setInterpolationDuration(2);
+            id.setTransformation(new Transformation(
+                    new Vector3f(),
+                    new AxisAngle4f(),
+                    new Vector3f(0.55f, 0.55f, 0.55f),
+                    new AxisAngle4f()
+            ));
+        }));
+
+        Particle.DustOptions redTrail = new Particle.DustOptions(Color.fromRGB(0xDC2626), 1.35f);
+
+        new BukkitRunnable() {
+            int step = 0;
+
+            @Override
+            public void run() {
+                if (!tomato.isValid() || !target.isOnline()) {
+                    if (tomato.isValid()) {
+                        activeDisplays.remove(tomato);
+                        tomato.remove();
+                    }
+                    cancel();
+                    return;
+                }
+
+                step++;
+                double t = Math.min(1.0, step / 6.0);
+                double arcY = Math.sin(t * Math.PI) * 0.42;
+                Location cur = start.clone().add(end.toVector().subtract(start.toVector()).multiply(t)).add(0, arcY, 0);
+
+                tomato.setInterpolationDelay(0);
+                tomato.setInterpolationDuration(2);
+                tomato.teleport(cur);
+                w.spawnParticle(Particle.DUST, cur, 2, 0.04, 0.04, 0.04, 0, redTrail);
+
+                if (step >= 6) {
+                    w.spawnParticle(Particle.DUST, end, 24, 0.35, 0.4, 0.35, 0,
+                            new Particle.DustOptions(Color.fromRGB(0xB91C1C), 1.75f));
+                    w.spawnParticle(Particle.ITEM, end, 14, 0.25, 0.35, 0.25, 0.08,
+                            new ItemStack(Material.RED_DYE));
+                    w.playSound(end, Sound.ENTITY_SLIME_SQUISH, 1.15f, 1.1f);
+                    target.sendHurtAnimation(0f);
+
+                    activeDisplays.remove(tomato);
+                    tomato.remove();
+                    cancel();
+                }
+            }
+        }.runTaskTimer(plugin, 0L, 1L);
+    }
+
+    public void play(Player target, Location freezeLoc, Runnable onFinish) {
+        List<Player> donors = pickThreeRandomPlayers(target);
+        List<CloneFigure> clones = new ArrayList<>(3);
+        double baseAngle = Math.toRadians(freezeLoc.getYaw());
+
+        for (int i = 0; i < 3; i++) {
+            double ang = baseAngle + Math.toRadians(i * 120.0);
+            Location cLoc = freezeLoc.clone().add(Math.cos(ang) * 3.1, 0, Math.sin(ang) * 3.1);
+            cLoc.setY(freezeLoc.getY());
+            clones.add(spawnClone(cLoc, freezeLoc, donors.get(i), i));
+            freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cLoc.clone().add(0, 0.8, 0), 14, 0.35, 0.5, 0.35, 0.03);
+        }
+        freezeLoc.getWorld().playSound(freezeLoc, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.2f, 1.1f);
+
+        new BukkitRunnable() {
+            int tick = 0;
+
+            @Override
+            public void run() {
+                if (!target.isOnline()) {
+                    clones.forEach(TomatoCeremony.this::removeClone);
+                    onFinish.run();
+                    cancel();
+                    return;
+                }
+
+                target.teleport(freezeLoc);
+
+                if (tick == 2) {
+                    for (CloneFigure cf : clones) {
+                        applyPose(cf, 1.0f, 0.0f);
+                    }
+                }
+
+                if (tick >= 12 && tick <= 185) {
+                    for (int i = 0; i < clones.size(); i++) {
+                        int cycle = (tick + i * 7) % 21;
+                        CloneFigure cf = clones.get(i);
+                        if (cycle == 0) {
+                            applyPose(cf, 1.0f, (float) Math.toRadians(135));
+                        } else if (cycle == 6) {
+                            applyPose(cf, 1.0f, (float) Math.toRadians(-65));
+                            launchSmoothTomato(cf, target, freezeLoc);
+                        } else if (cycle == 12) {
+                            applyPose(cf, 1.0f, 0.0f);
+                        }
+                    }
+                }
+
+                if (tick == 192) {
+                    for (CloneFigure cf : clones) {
+                        applyPose(cf, 0.05f, 0.0f);
+                        freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cf.baseLoc().clone().add(0, 0.8, 0), 10, 0.3, 0.4, 0.3, 0.02);
+                    }
+                }
+
+                if (tick >= 198) {
+                    clones.forEach(TomatoCeremony.this::removeClone);
+                    onFinish.run();
+                    cancel();
+                }
+                tick += 2;
+            }
+        }.runTaskTimer(plugin, 0L, 2L);
+    }
+              }
+                      
+                                 
