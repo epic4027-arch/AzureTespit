@@ -157,7 +157,7 @@ public class CombatAndMoveChecks implements Listener {
         if (e.getBlockPlaced().getType() == Material.RESPAWN_ANCHOR) {
             lastAnchorPlace.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
-                  }
+    }
         @EventHandler(priority = EventPriority.MONITOR)
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
@@ -412,5 +412,5 @@ public class CombatAndMoveChecks implements Listener {
         flyBuffer.remove(uuid);
         boatAirTicks.remove(uuid);
     }
-                        }
-                
+                }
+        
