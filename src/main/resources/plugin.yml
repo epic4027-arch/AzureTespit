@@ -1,7 +1,7 @@
 name: AzureAntiCheat
 version: 1.0.0
 main: live.azurenw.anticheat.AzureAntiCheat
-api-version: '26.1.2'
+api-version: '1.21'
 commands:
   tespit:
     description: AzureNW hile tespit ve test komutu
