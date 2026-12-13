@@ -162,6 +162,10 @@ public class TomatoCeremony {
         World w = targetLoc.getWorld();
         if (w == null) return;
 
+        if (cf.npc().isValid()) {
+            cf.npc().swingMainHand();
+        }
+
         Location start = cf.baseLoc().clone()
                 .add(cf.rightVec().clone().multiply(0.32))
                 .add(cf.fwdVec().clone().multiply(0.45))
@@ -283,4 +287,5 @@ public class TomatoCeremony {
 
         activeTasks.put(uuid, task);
     }
-}
+            }
+                                                       
