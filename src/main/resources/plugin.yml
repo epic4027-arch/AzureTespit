@@ -1,9 +1,12 @@
 name: AzureAntiCheat
-version: 1.0.0
+version: '1.0.0'
 main: live.azurenw.anticheat.AzureAntiCheat
-api-version: '1.21'
+api-version: '26.1'
+softdepend: [LuckPerms]
+
 commands:
   tespit:
-    description: AzureNW hile tespit ve test komutu
+    description: AzureAntiCheat yonetim ve test komutu
     aliases: [ac, anticheat]
+    usage: /tespit <bypass|test|bilgi|temizle> [oyuncu]
     
