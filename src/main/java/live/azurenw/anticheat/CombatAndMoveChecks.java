@@ -62,7 +62,6 @@ public class CombatAndMoveChecks implements Listener {
     public CombatAndMoveChecks(AzureAntiCheat plugin) {
         this.plugin = plugin;
 
-        // Her 1 tick'te (50ms) offhand slotunu kontrol et; hilelerin paket bazli totem yenilemesini aninda yakalar
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             long now = System.currentTimeMillis();
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -134,7 +133,6 @@ public class CombatAndMoveChecks implements Listener {
         long now = System.currentTimeMillis();
         long sincePop = now - lastTotemPop.getOrDefault(uuid, 0L);
 
-        // Hareket halindeyken envanterden totem cekme
         long sinceMove = now - lastMoveTime.getOrDefault(uuid, 0L);
         double moveDist = lastMoveDist.getOrDefault(uuid, 0.0);
         if (sinceMove < 70L && moveDist > 0.12 && p.isOnGround() && (now - lastVelocityGrace.getOrDefault(uuid, 0L)) > 1200L) {
@@ -145,7 +143,7 @@ public class CombatAndMoveChecks implements Listener {
             return;
         }
 
-        if (e.getSlot() == 40 || e.getClick() == ClickType.SWAP_OFFHAND || e.getClick() == ClickType.QUICK_MOVE) {
+        if (e.getSlot() == 40 || e.getClick() == ClickType.SWAP_OFFHAND || e.getClick() == ClickType.SHIFT_LEFT || e.getClick() == ClickType.SHIFT_RIGHT) {
             awaitingTotemRefill.put(uuid, false);
             if (sincePop >= 0 && sincePop <= 265L && (now - lastTotemFlagTime.getOrDefault(uuid, 0L)) > 400L) {
                 lastTotemFlagTime.put(uuid, now);
@@ -159,9 +157,8 @@ public class CombatAndMoveChecks implements Listener {
         if (e.getBlockPlaced().getType() == Material.RESPAWN_ANCHOR) {
             lastAnchorPlace.put(e.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
-                                            }
-    
-    @EventHandler(priority = EventPriority.MONITOR)
+                  }
+        @EventHandler(priority = EventPriority.MONITOR)
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
         Player p = e.getPlayer();
@@ -415,4 +412,5 @@ public class CombatAndMoveChecks implements Listener {
         flyBuffer.remove(uuid);
         boatAirTicks.remove(uuid);
     }
-            }
+                        }
+                
