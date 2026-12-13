@@ -15,6 +15,7 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
@@ -23,6 +24,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +33,10 @@ public class TomatoCeremony {
 
     private final AzureAntiCheat plugin;
     private final Set<Display> activeDisplays = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, BukkitTask> activeTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, List<CloneFigure>> activeClones = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<BukkitTask>> activeTomatoTasks = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<Display>> activePlayerDisplays = new ConcurrentHashMap<>();
 
     private record CloneFigure(
             Location baseLoc,
@@ -51,10 +57,65 @@ public class TomatoCeremony {
     }
 
     public void cleanupAll() {
+        activeTasks.values().forEach(BukkitTask::cancel);
+        activeTasks.clear();
+
+        for (Set<BukkitTask> set : activeTomatoTasks.values()) {
+            set.forEach(BukkitTask::cancel);
+        }
+        activeTomatoTasks.clear();
+
+        activeClones.clear();
+        activePlayerDisplays.clear();
+
         for (Display d : activeDisplays) {
-            if (d != null && d.isValid()) d.remove();
+            if (d != null && d.isValid()) {
+                d.remove();
+            }
         }
         activeDisplays.clear();
+    }
+
+    public void stopForPlayer(UUID targetUuid) {
+        BukkitTask mainTask = activeTasks.remove(targetUuid);
+        if (mainTask != null) {
+            mainTask.cancel();
+        }
+
+        Set<BukkitTask> tomatoTasks = activeTomatoTasks.remove(targetUuid);
+        if (tomatoTasks != null) {
+            for (BukkitTask t : tomatoTasks) {
+                if (t != null) {
+                    t.cancel();
+                }
+            }
+        }
+
+        List<CloneFigure> clones = activeClones.remove(targetUuid);
+        if (clones != null) {
+            for (CloneFigure cf : clones) {
+                if (cf.baseLoc().getWorld() != null) {
+                    cf.baseLoc().getWorld().spawnParticle(
+                            Particle.CLOUD,
+                            cf.baseLoc().clone().add(0, 0.8, 0),
+                            10, 0.3, 0.4, 0.3, 0.02
+                    );
+                }
+                removeClone(cf);
+            }
+        }
+
+        Set<Display> playerDisplays = activePlayerDisplays.remove(targetUuid);
+        if (playerDisplays != null) {
+            for (Display d : playerDisplays) {
+                if (d != null) {
+                    activeDisplays.remove(d);
+                    if (d.isValid()) {
+                        d.remove();
+                    }
+                }
+            }
+        }
     }
 
     private List<Player> pickThreeRandomPlayers(Player target) {
@@ -84,15 +145,28 @@ public class TomatoCeremony {
         return head;
     }
 
-    private <T extends Display> T track(T entity) {
+    private <T extends Display> T track(UUID targetUuid, T entity) {
         entity.setBrightness(new Display.Brightness(15, 15));
         entity.setInterpolationDelay(0);
         entity.setInterpolationDuration(3);
         activeDisplays.add(entity);
+        activePlayerDisplays.computeIfAbsent(targetUuid, k -> ConcurrentHashMap.newKeySet()).add(entity);
         return entity;
     }
 
-    private CloneFigure spawnClone(Location loc, Location targetLoc, Player donor, int colorIndex) {
+    private void untrack(UUID targetUuid, Display entity) {
+        if (entity == null) return;
+        activeDisplays.remove(entity);
+        Set<Display> set = activePlayerDisplays.get(targetUuid);
+        if (set != null) {
+            set.remove(entity);
+        }
+        if (entity.isValid()) {
+            entity.remove();
+        }
+    }
+
+    private CloneFigure spawnClone(UUID targetUuid, Location loc, Location targetLoc, Player donor, int colorIndex) {
         World w = loc.getWorld();
         double dx = targetLoc.getX() - loc.getX();
         double dz = targetLoc.getZ() - loc.getZ();
@@ -108,7 +182,7 @@ public class TomatoCeremony {
         };
 
         ItemStack skull = buildSkinnedHead(donor);
-        ItemDisplay head = track(w.spawn(loc.clone().add(0, 1.62, 0), ItemDisplay.class, id -> {
+        ItemDisplay head = track(targetUuid, w.spawn(loc.clone().add(0, 1.62, 0), ItemDisplay.class, id -> {
             id.setItemStack(skull);
             id.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.HEAD);
             id.setTransformation(new Transformation(
@@ -119,7 +193,7 @@ public class TomatoCeremony {
             ));
         }));
 
-        BlockDisplay torso = track(w.spawn(loc.clone().add(0, 1.05, 0), BlockDisplay.class, bd -> {
+        BlockDisplay torso = track(targetUuid, w.spawn(loc.clone().add(0, 1.05, 0), BlockDisplay.class, bd -> {
             bd.setBlock(shirtMat.createBlockData());
             bd.setTransformation(new Transformation(
                     new Vector3f(-0.22f, -0.32f, -0.12f),
@@ -130,7 +204,7 @@ public class TomatoCeremony {
         }));
 
         Location lArmLoc = loc.clone().add(right.clone().multiply(-0.33)).add(0, 1.05, 0);
-        BlockDisplay leftArm = track(w.spawn(lArmLoc, BlockDisplay.class, bd -> {
+        BlockDisplay leftArm = track(targetUuid, w.spawn(lArmLoc, BlockDisplay.class, bd -> {
             bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
             bd.setTransformation(new Transformation(
                     new Vector3f(-0.09f, -0.30f, -0.09f),
@@ -141,7 +215,7 @@ public class TomatoCeremony {
         }));
 
         Location rArmLoc = loc.clone().add(right.clone().multiply(0.33)).add(0, 1.32, 0);
-        BlockDisplay rightArm = track(w.spawn(rArmLoc, BlockDisplay.class, bd -> {
+        BlockDisplay rightArm = track(targetUuid, w.spawn(rArmLoc, BlockDisplay.class, bd -> {
             bd.setBlock(Material.SMOOTH_SANDSTONE.createBlockData());
             bd.setTransformation(new Transformation(
                     new Vector3f(-0.09f, -0.52f, -0.09f),
@@ -152,7 +226,7 @@ public class TomatoCeremony {
         }));
 
         Location lLegLoc = loc.clone().add(right.clone().multiply(-0.12)).add(0, 0.38, 0);
-        BlockDisplay leftLeg = track(w.spawn(lLegLoc, BlockDisplay.class, bd -> {
+        BlockDisplay leftLeg = track(targetUuid, w.spawn(lLegLoc, BlockDisplay.class, bd -> {
             bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
                     new Vector3f(-0.10f, -0.38f, -0.10f),
@@ -163,7 +237,7 @@ public class TomatoCeremony {
         }));
 
         Location rLegLoc = loc.clone().add(right.clone().multiply(0.12)).add(0, 0.38, 0);
-        BlockDisplay rightLeg = track(w.spawn(rLegLoc, BlockDisplay.class, bd -> {
+        BlockDisplay rightLeg = track(targetUuid, w.spawn(rLegLoc, BlockDisplay.class, bd -> {
             bd.setBlock(Material.BLUE_TERRACOTTA.createBlockData());
             bd.setTransformation(new Transformation(
                     new Vector3f(-0.10f, -0.38f, -0.10f),
@@ -173,7 +247,7 @@ public class TomatoCeremony {
             ));
         }));
 
-        TextDisplay tag = track(w.spawn(loc.clone().add(0, 2.22, 0), TextDisplay.class, td -> {
+        TextDisplay tag = track(targetUuid, w.spawn(loc.clone().add(0, 2.22, 0), TextDisplay.class, td -> {
             td.setBillboard(Display.Billboard.CENTER);
             td.setSeeThrough(true);
             td.text(plugin.getLegacy().deserialize("&e&l" + donor.getName() + " &c🍅"));
@@ -181,7 +255,8 @@ public class TomatoCeremony {
 
         return new CloneFigure(loc, faceYaw, right, fwd, head, torso, leftArm, rightArm, leftLeg, rightLeg, tag);
     }
-      private void applyPose(CloneFigure cf, float scale, float armPitchRad) {
+
+    private void applyPose(CloneFigure cf, float scale, float armPitchRad) {
         if (cf.head().isValid()) {
             cf.head().setInterpolationDelay(0);
             cf.head().setInterpolationDuration(3);
@@ -247,15 +322,19 @@ public class TomatoCeremony {
     private void removeClone(CloneFigure cf) {
         Display[] parts = {cf.head(), cf.torso(), cf.leftArm(), cf.rightArm(), cf.leftLeg(), cf.rightLeg(), cf.nameTag()};
         for (Display d : parts) {
-            if (d != null && d.isValid()) {
+            if (d != null) {
                 activeDisplays.remove(d);
-                d.remove();
+                if (d.isValid()) {
+                    d.remove();
+                }
             }
         }
     }
 
-    private void launchSmoothTomato(CloneFigure cf, Player target, Location targetLoc) {
+    private void launchSmoothTomato(UUID targetUuid, CloneFigure cf, Player target, Location targetLoc) {
         World w = targetLoc.getWorld();
+        if (w == null) return;
+
         Location start = cf.baseLoc().clone()
                 .add(cf.rightVec().clone().multiply(0.35))
                 .add(cf.fwdVec().clone().multiply(0.45))
@@ -263,7 +342,7 @@ public class TomatoCeremony {
         Location end = targetLoc.clone().add(0, 1.35, 0);
 
         w.playSound(start, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.85f);
-        ItemDisplay tomato = track(w.spawn(start, ItemDisplay.class, id -> {
+        ItemDisplay tomato = track(targetUuid, w.spawn(start, ItemDisplay.class, id -> {
             id.setItemStack(new ItemStack(Material.APPLE));
             id.setBillboard(Display.Billboard.CENTER);
             id.setInterpolationDelay(0);
@@ -277,17 +356,16 @@ public class TomatoCeremony {
         }));
 
         Particle.DustOptions redTrail = new Particle.DustOptions(Color.fromRGB(0xDC2626), 1.35f);
+        Set<BukkitTask> taskSet = activeTomatoTasks.computeIfAbsent(targetUuid, k -> ConcurrentHashMap.newKeySet());
 
-        new BukkitRunnable() {
+        BukkitRunnable runnable = new BukkitRunnable() {
             int step = 0;
 
             @Override
             public void run() {
-                if (!tomato.isValid() || !target.isOnline()) {
-                    if (tomato.isValid()) {
-                        activeDisplays.remove(tomato);
-                        tomato.remove();
-                    }
+                if (!tomato.isValid() || !target.isOnline() || !plugin.isPunished(targetUuid)) {
+                    untrack(targetUuid, tomato);
+                    taskSet.remove(this);
                     cancel();
                     return;
                 }
@@ -310,15 +388,25 @@ public class TomatoCeremony {
                     w.playSound(end, Sound.ENTITY_SLIME_SQUISH, 1.15f, 1.1f);
                     target.sendHurtAnimation(0f);
 
-                    activeDisplays.remove(tomato);
-                    tomato.remove();
+                    untrack(targetUuid, tomato);
+                    taskSet.remove(this);
                     cancel();
                 }
             }
-        }.runTaskTimer(plugin, 0L, 1L);
+        };
+
+        BukkitTask spawnedTask = runnable.runTaskTimer(plugin, 0L, 1L);
+        taskSet.add(spawnedTask);
     }
 
     public void play(Player target, Location freezeLoc, Runnable onFinish) {
+        play(target, freezeLoc, false, onFinish);
+    }
+
+    public void play(Player target, Location freezeLoc, boolean infinite, Runnable onFinish) {
+        UUID uuid = target.getUniqueId();
+        stopForPlayer(uuid);
+
         List<Player> donors = pickThreeRandomPlayers(target);
         List<CloneFigure> clones = new ArrayList<>(3);
         double baseAngle = Math.toRadians(freezeLoc.getYaw());
@@ -327,19 +415,24 @@ public class TomatoCeremony {
             double ang = baseAngle + Math.toRadians(i * 120.0);
             Location cLoc = freezeLoc.clone().add(Math.cos(ang) * 3.1, 0, Math.sin(ang) * 3.1);
             cLoc.setY(freezeLoc.getY());
-            clones.add(spawnClone(cLoc, freezeLoc, donors.get(i), i));
-            freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cLoc.clone().add(0, 0.8, 0), 14, 0.35, 0.5, 0.35, 0.03);
+            clones.add(spawnClone(uuid, cLoc, freezeLoc, donors.get(i), i));
+            if (freezeLoc.getWorld() != null) {
+                freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cLoc.clone().add(0, 0.8, 0), 14, 0.35, 0.5, 0.35, 0.03);
+            }
         }
-        freezeLoc.getWorld().playSound(freezeLoc, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.2f, 1.1f);
+        activeClones.put(uuid, clones);
+        if (freezeLoc.getWorld() != null) {
+            freezeLoc.getWorld().playSound(freezeLoc, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1.2f, 1.1f);
+        }
 
-        new BukkitRunnable() {
+        BukkitTask task = new BukkitRunnable() {
             int tick = 0;
 
             @Override
             public void run() {
-                if (!target.isOnline()) {
-                    clones.forEach(TomatoCeremony.this::removeClone);
-                    onFinish.run();
+                if (!target.isOnline() || !plugin.isPunished(uuid)) {
+                    stopForPlayer(uuid);
+                    if (onFinish != null) onFinish.run();
                     cancel();
                     return;
                 }
@@ -352,7 +445,7 @@ public class TomatoCeremony {
                     }
                 }
 
-                if (tick >= 12 && tick <= 185) {
+                if (tick >= 12 && (infinite || tick <= 185)) {
                     for (int i = 0; i < clones.size(); i++) {
                         int cycle = (tick + i * 7) % 21;
                         CloneFigure cf = clones.get(i);
@@ -360,29 +453,32 @@ public class TomatoCeremony {
                             applyPose(cf, 1.0f, (float) Math.toRadians(135));
                         } else if (cycle == 6) {
                             applyPose(cf, 1.0f, (float) Math.toRadians(-65));
-                            launchSmoothTomato(cf, target, freezeLoc);
+                            launchSmoothTomato(uuid, cf, target, freezeLoc);
                         } else if (cycle == 12) {
                             applyPose(cf, 1.0f, 0.0f);
                         }
                     }
                 }
 
-                if (tick == 192) {
-                    for (CloneFigure cf : clones) {
-                        applyPose(cf, 0.05f, 0.0f);
-                        freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cf.baseLoc().clone().add(0, 0.8, 0), 10, 0.3, 0.4, 0.3, 0.02);
+                if (!infinite) {
+                    if (tick == 192) {
+                        for (CloneFigure cf : clones) {
+                            applyPose(cf, 0.05f, 0.0f);
+                            if (freezeLoc.getWorld() != null) {
+                                freezeLoc.getWorld().spawnParticle(Particle.CLOUD, cf.baseLoc().clone().add(0, 0.8, 0), 10, 0.3, 0.4, 0.3, 0.02);
+                            }
+                        }
                     }
-                }
-
-                if (tick >= 198) {
-                    clones.forEach(TomatoCeremony.this::removeClone);
-                    onFinish.run();
-                    cancel();
+                    if (tick >= 198) {
+                        stopForPlayer(uuid);
+                        if (onFinish != null) onFinish.run();
+                        cancel();
+                    }
                 }
                 tick += 2;
             }
         }.runTaskTimer(plugin, 0L, 2L);
+
+        activeTasks.put(uuid, task);
     }
-              }
-                      
-                                 
+                                                 }
