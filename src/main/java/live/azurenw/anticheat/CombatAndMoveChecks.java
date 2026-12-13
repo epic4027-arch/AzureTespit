@@ -161,3 +161,258 @@ public class CombatAndMoveChecks implements Listener {
         }
                                             }
     
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
+        Player p = e.getPlayer();
+        UUID uuid = p.getUniqueId();
+        if (plugin.isPunished(uuid)) return;
+
+        Block block = e.getClickedBlock();
+        long now = System.currentTimeMillis();
+
+        ItemStack item = e.getItem();
+        if (item != null && item.getType() == Material.END_CRYSTAL
+                && (block.getType() == Material.OBSIDIAN || block.getType() == Material.BEDROCK)) {
+            lastCrystalPlace.put(uuid, now);
+        }
+
+        if (block.getType() == Material.RESPAWN_ANCHOR) {
+            Vector toAnchor = block.getLocation().add(0.5, 0.5, 0.5).toVector()
+                    .subtract(p.getEyeLocation().toVector());
+            if (toAnchor.lengthSquared() > 0.25) {
+                toAnchor.normalize();
+                double angle = Math.toDegrees(p.getEyeLocation().getDirection().angle(toAnchor));
+                if (angle > 85.0) {
+                    plugin.flag(p, "AnchorAura", String.format(Locale.US, "%.1f° bakis disi", angle));
+                }
+            }
+
+            if (item != null && item.getType() == Material.GLOWSTONE) {
+                lastAnchorCharge.put(uuid, now);
+                long sincePlace = now - lastAnchorPlace.getOrDefault(uuid, 0L);
+                if (sincePlace >= 0 && sincePlace < 36L) {
+                    plugin.flag(p, "AnchorMacro", sincePlace + "ms sarj makrosu");
+                }
+            } else {
+                long sinceCharge = now - lastAnchorCharge.getOrDefault(uuid, 0L);
+                if (sinceCharge >= 0 && sinceCharge < 36L) {
+                    plugin.flag(p, "AnchorMacro", sinceCharge + "ms patlatma makrosu");
+                } else if (sinceCharge >= 0 && sinceCharge < 95L) {
+                    long prev = prevAnchorInterval.getOrDefault(uuid, -1L);
+                    prevAnchorInterval.put(uuid, sinceCharge);
+                    if (prev >= 0 && Math.abs(sinceCharge - prev) <= 2L) {
+                        plugin.flag(p, "AnchorMacro", sinceCharge + "ms sabit makro");
+                    }
+                }
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAttack(EntityDamageByEntityEvent e) {
+        if (e.getEntity() instanceof Player victim) {
+            lastVelocityGrace.put(victim.getUniqueId(), System.currentTimeMillis());
+        }
+        if (!(e.getDamager() instanceof Player attacker)) return;
+        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK) return;
+
+        UUID uuid = attacker.getUniqueId();
+        if (plugin.isPunished(uuid)) return;
+        long now = System.currentTimeMillis();
+
+        if (e.getEntity() instanceof EnderCrystal crystal) {
+            long sincePlace = now - lastCrystalPlace.getOrDefault(uuid, 0L);
+            if (sincePlace >= 0 && sincePlace < 38L) {
+                plugin.flag(attacker, "CrystalMacro", sincePlace + "ms hizli patlatma");
+            } else if (sincePlace >= 0 && sincePlace < 90L) {
+                long prev = prevCrystalInterval.getOrDefault(uuid, -1L);
+                prevCrystalInterval.put(uuid, sincePlace);
+                if (prev >= 0 && Math.abs(sincePlace - prev) <= 2L) {
+                    plugin.flag(attacker, "CrystalMacro", sincePlace + "ms sabit makro");
+                }
+            }
+
+            Location cCenter = crystal.getLocation().add(0, 0.5, 0);
+            Vector toCrystal = cCenter.toVector().subtract(attacker.getEyeLocation().toVector());
+            if (toCrystal.lengthSquared() > 0.25) {
+                toCrystal.normalize();
+                double angle = Math.toDegrees(attacker.getEyeLocation().getDirection().angle(toCrystal));
+                if (angle > 82.0) {
+                    plugin.flag(attacker, "CrystalAura", String.format(Locale.US, "%.1f° aci", angle));
+                }
+            }
+            double dist = attacker.getEyeLocation().distance(cCenter);
+            if (attacker.getGameMode() == GameMode.SURVIVAL && dist > 4.25) {
+                plugin.flag(attacker, "CrystalAura", String.format(Locale.US, "%.2fm mesafe", dist));
+            }
+            return;
+        }
+
+        if (e.getEntity() instanceof LivingEntity target) {
+            UUID prevTarget = lastAttackTarget.put(uuid, target.getUniqueId());
+            long prevTime = lastAttackTime.getOrDefault(uuid, 0L);
+            lastAttackTime.put(uuid, now);
+
+            if (prevTarget != null && !prevTarget.equals(target.getUniqueId()) && (now - prevTime) < 40L) {
+                plugin.flag(attacker, "KillAura", "Coklu hedef (" + (now - prevTime) + "ms)");
+            }
+
+            Location targetCenter = target.getLocation().add(0, target.getHeight() * 0.5, 0);
+            Vector toTarget = targetCenter.toVector().subtract(attacker.getEyeLocation().toVector());
+            if (toTarget.lengthSquared() > 0.25) {
+                toTarget.normalize();
+                double angle = Math.toDegrees(attacker.getEyeLocation().getDirection().angle(toTarget));
+                double horizDist = Math.hypot(
+                        target.getLocation().getX() - attacker.getLocation().getX(),
+                        target.getLocation().getZ() - attacker.getLocation().getZ()
+                );
+                if (angle > 84.0 && horizDist > 1.65) {
+                    int aBuf = angleBuffer.getOrDefault(uuid, 0) + 1;
+                    angleBuffer.put(uuid, aBuf);
+                    if (aBuf >= 2) {
+                        angleBuffer.put(uuid, 0);
+                        plugin.flag(attacker, "KillAura", String.format(Locale.US, "%.1f° aci", angle));
+                    }
+                } else {
+                    angleBuffer.put(uuid, Math.max(0, angleBuffer.getOrDefault(uuid, 0) - 1));
+                }
+            }
+
+            if (attacker.getGameMode() == GameMode.SURVIVAL) {
+                BoundingBox box = target.getBoundingBox();
+                Vector eye = attacker.getEyeLocation().toVector();
+                double cx = Math.max(box.getMinX(), Math.min(eye.getX(), box.getMaxX()));
+                double cy = Math.max(box.getMinY(), Math.min(eye.getY(), box.getMaxY()));
+                double cz = Math.max(box.getMinZ(), Math.min(eye.getZ(), box.getMaxZ()));
+                double reach = eye.distance(new Vector(cx, cy, cz));
+
+                if (reach > 3.68) {
+                    int rBuf = reachBuffer.getOrDefault(uuid, 0) + 1;
+                    reachBuffer.put(uuid, rBuf);
+                    if (rBuf >= 2) {
+                        reachBuffer.put(uuid, 0);
+                        plugin.flag(attacker, "KillAura", String.format(Locale.US, "%.2fm reach", reach));
+                    }
+                } else {
+                    reachBuffer.put(uuid, Math.max(0, reachBuffer.getOrDefault(uuid, 0) - 1));
+                }
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamageAny(EntityDamageEvent e) {
+        if (e.getEntity() instanceof Player p) {
+            lastVelocityGrace.put(p.getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent e) {
+        if (!e.hasChangedPosition()) return;
+        Player p = e.getPlayer();
+        UUID uuid = p.getUniqueId();
+        if (plugin.isPunished(uuid)) return;
+
+        Location from = e.getFrom();
+        Location to = e.getTo();
+        double dy = to.getY() - from.getY();
+        double horizDist = Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
+
+        lastMoveTime.put(uuid, System.currentTimeMillis());
+        lastMoveDist.put(uuid, horizDist);
+
+        if (p.getVehicle() instanceof Boat boat) {
+            boolean supported = boat.isInWater() || isNearSupport(boat.getLocation());
+            if (!supported && dy >= 0.0) {
+                int bTicks = boatAirTicks.getOrDefault(uuid, 0) + 1;
+                boatAirTicks.put(uuid, bTicks);
+                if (bTicks >= 14) {
+                    boatAirTicks.put(uuid, 0);
+                    plugin.flag(p, "BoatFly", String.format(Locale.US, "Havada tekne (dy: %.2f)", dy));
+                }
+            } else {
+                boatAirTicks.put(uuid, 0);
+            }
+            return;
+        } else {
+            boatAirTicks.remove(uuid);
+        }
+
+        if (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR
+                || p.getAllowFlight() || p.isFlying() || p.isGliding() || p.isInsideVehicle()
+                || p.isRiptiding() || p.hasPotionEffect(PotionEffectType.LEVITATION)
+                || p.hasPotionEffect(PotionEffectType.SLOW_FALLING)
+                || p.hasPotionEffect(PotionEffectType.JUMP_BOOST)) {
+            airTicks.put(uuid, 0);
+            flyBuffer.put(uuid, 0);
+            return;
+        }
+
+        if ((System.currentTimeMillis() - lastVelocityGrace.getOrDefault(uuid, 0L)) < 2200L) {
+            airTicks.put(uuid, 0);
+            flyBuffer.put(uuid, 0);
+            return;
+        }
+
+        if (isNearSupport(to) || isNearSupport(from)) {
+            airTicks.put(uuid, 0);
+            flyBuffer.put(uuid, 0);
+        } else {
+            int air = airTicks.getOrDefault(uuid, 0) + 1;
+            airTicks.put(uuid, air);
+            if (air > 22 && dy >= -0.01) {
+                int buf = flyBuffer.getOrDefault(uuid, 0) + 1;
+                flyBuffer.put(uuid, buf);
+                if (buf >= 8) {
+                    flyBuffer.put(uuid, 0);
+                    plugin.flag(p, "Fly", String.format(Locale.US, "Havada kalma (dy: %.2f)", dy));
+                }
+            } else if (dy < -0.08) {
+                flyBuffer.put(uuid, Math.max(0, flyBuffer.getOrDefault(uuid, 0) - 1));
+            }
+        }
+    }
+
+    private boolean isNearSupport(Location loc) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (double dy : new double[]{-0.2, -1.0, 0.2}) {
+                    Block b = loc.clone().add(dx * 0.55, dy, dz * 0.55).getBlock();
+                    Material type = b.getType();
+                    if (type.isSolid() || b.isLiquid() || type == Material.LADDER
+                            || type == Material.VINE || type == Material.COBWEB
+                            || type == Material.SCAFFOLDING || type == Material.SLIME_BLOCK
+                            || type == Material.HONEY_BLOCK || type == Material.POWDER_SNOW) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID uuid = e.getPlayer().getUniqueId();
+        lastTotemPop.remove(uuid);
+        awaitingTotemRefill.remove(uuid);
+        lastTotemFlagTime.remove(uuid);
+        lastMoveTime.remove(uuid);
+        lastMoveDist.remove(uuid);
+        lastCrystalPlace.remove(uuid);
+        prevCrystalInterval.remove(uuid);
+        lastAnchorPlace.remove(uuid);
+        lastAnchorCharge.remove(uuid);
+        prevAnchorInterval.remove(uuid);
+        lastAttackTarget.remove(uuid);
+        lastAttackTime.remove(uuid);
+        reachBuffer.remove(uuid);
+        angleBuffer.remove(uuid);
+        lastVelocityGrace.remove(uuid);
+        airTicks.remove(uuid);
+        flyBuffer.remove(uuid);
+        boatAirTicks.remove(uuid);
+    }
+            }
