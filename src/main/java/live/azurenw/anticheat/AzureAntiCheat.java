@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,6 +42,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     private final Map<UUID, Map<String, Integer>> violations = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenCheaters = new ConcurrentHashMap<>();
     private final Map<UUID, BukkitTask> titleTasks = new ConcurrentHashMap<>();
+    private final Set<UUID> bypassDisabledOverride = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> manualBypassPlayers = ConcurrentHashMap.newKeySet();
     private TomatoCeremony ceremony;
 
     @Override
@@ -52,7 +55,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         if (getCommand("tespit") != null) {
             getCommand("tespit").setExecutor(this::onTespitCommand);
             getCommand("tespit").setTabCompleter((s, c, a, args) -> {
-                if (args.length == 1) return List.of("test", "bilgi", "temizle");
+                if (args.length == 1) return List.of("bypass", "test", "bilgi", "temizle");
                 if (args.length == 2) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
                 return List.of();
             });
@@ -83,9 +86,35 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         return frozenCheaters.containsKey(uuid);
     }
 
+    public boolean isStaff(Player player) {
+        return player.isOp()
+                || player.hasPermission("azurenw.admin")
+                || player.hasPermission("azurenw.bypass")
+                || player.hasPermission("group.kurucu")
+                || player.hasPermission("group.admin")
+                || player.hasPermission("group.yetkili")
+                || player.hasPermission("group.moderator")
+                || player.hasPermission("group.mod")
+                || player.hasPermission("group.rehber");
+    }
+
+    public boolean hasBypass(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (bypassDisabledOverride.contains(uuid)) {
+            return false;
+        }
+        if (manualBypassPlayers.contains(uuid)) {
+            return true;
+        }
+        if (player.hasPermission("azurenw.bypass")) {
+            return true;
+        }
+        return player.isOp();
+    }
+
     public void flag(Player player, String check, String detail) {
         UUID uuid = player.getUniqueId();
-        if (isPunished(uuid)) return;
+        if (isPunished(uuid) || hasBypass(player)) return;
 
         Map<String, Integer> playerVls = violations.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
         int vl = playerVls.getOrDefault(check, 0) + 1;
@@ -97,7 +126,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         );
         Bukkit.getConsoleSender().sendMessage(alert);
         for (Player staff : Bukkit.getOnlinePlayers()) {
-            if (staff.hasPermission("azurenw.admin") || staff.isOp()) {
+            if (isStaff(staff)) {
                 staff.sendMessage(alert);
             }
         }
@@ -106,9 +135,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             playerVls.clear();
             startPunishment(player, check, false);
         }
-    }
-
-    private void notifyStaffUrgent(Player target, String reason) {
+                                                     }
+        private void notifyStaffUrgent(Player target, String reason) {
         Component line = legacy.deserialize("&8&m----------------------------------------------");
         Component header = legacy.deserialize("&c&l⚠ ʜɪʟᴇ ᴛᴇꜱᴘɪᴛ ᴇᴅɪʟᴅɪ! &8» &e&l" + target.getName() + " &7hile yüzünden flaglandı!");
         Component detail = legacy.deserialize("&7Tespit Edilen Hile: &c" + reason + " &8| &7Durum: &eDonduruldu");
@@ -123,7 +151,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         Bukkit.getConsoleSender().sendMessage(detail);
 
         for (Player staff : Bukkit.getOnlinePlayers()) {
-            if (staff.hasPermission("azurenw.admin") || staff.isOp()) {
+            if (isStaff(staff)) {
                 staff.sendMessage(line);
                 staff.sendMessage(header);
                 staff.sendMessage(detail);
@@ -188,7 +216,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
                             .clickEvent(ClickEvent.runCommand("/tp " + target.getName())));
 
                     for (Player staff : Bukkit.getOnlinePlayers()) {
-                        if (staff.hasPermission("azurenw.admin") || staff.isOp()) {
+                        if (isStaff(staff)) {
                             staff.sendMessage(reminder);
                         }
                     }
@@ -237,7 +265,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         Player p = e.getPlayer();
         if (isPunished(p.getUniqueId())) {
             String raw = e.getMessage().toLowerCase(Locale.ROOT).trim();
-            boolean isAdminEscape = (p.hasPermission("azurenw.admin") || p.isOp())
+            boolean isAdminEscape = isStaff(p)
                     && (raw.startsWith("/tespit") || raw.startsWith("/ac") || raw.startsWith("/anticheat")
                     || raw.startsWith("/yasakla") || raw.startsWith("/ban"));
             if (!isAdminEscape) {
@@ -287,17 +315,44 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     }
 
     private boolean onTespitCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("azurenw.admin") && !sender.isOp()) {
+        if (sender instanceof Player p && !isStaff(p)) {
             sender.sendMessage(legacy.deserialize("&c&lᴀᴢᴜʀᴇɴᴡ &8» &7Bu komut için yetkin yok."));
             return true;
         }
 
         if (args.length == 0) {
-            sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <test|bilgi|temizle> [oyuncu]"));
+            sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <bypass|test|bilgi|temizle> [oyuncu]"));
             return true;
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("bypass")) {
+            Player target = args.length >= 2 ? Bukkit.getPlayer(args[1]) : (sender instanceof Player p ? p : null);
+            if (target == null) {
+                sender.sendMessage(legacy.deserialize("&cOyuncu bulunamadı!"));
+                return true;
+            }
+            UUID tUuid = target.getUniqueId();
+            boolean currentlyBypassed = hasBypass(target);
+
+            if (currentlyBypassed) {
+                manualBypassPlayers.remove(tUuid);
+                bypassDisabledOverride.add(tUuid);
+                if (Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + target.getName() + " permission unset azurenw.bypass");
+                }
+                sender.sendMessage(legacy.deserialize("&c&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7için Anti-Cheat bypass &cKAPATILDI&7! Artık flaglanabilir."));
+            } else {
+                bypassDisabledOverride.remove(tUuid);
+                manualBypassPlayers.add(tUuid);
+                if (Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + target.getName() + " permission set azurenw.bypass true");
+                }
+                sender.sendMessage(legacy.deserialize("&a&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7için Anti-Cheat bypass &aAÇILDI&7!"));
+            }
+            return true;
+        }
+
         if (sub.equals("test")) {
             Player target = args.length >= 2 ? Bukkit.getPlayer(args[1]) : (sender instanceof Player p ? p : null);
             if (target == null) {
@@ -335,7 +390,8 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             return true;
         }
 
-        sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <test|bilgi|temizle> [oyuncu]"));
+        sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <bypass|test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-}
+                                              }
+                                      
