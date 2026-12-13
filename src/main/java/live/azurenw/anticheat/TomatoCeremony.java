@@ -1,5 +1,6 @@
 package live.azurenw.anticheat;
 
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -52,17 +53,27 @@ public class TomatoCeremony {
         activeClones.clear();
         activePlayerEntities.clear();
         for (Entity e : activeEntities) {
-            if (e != null && e.isValid()) e.remove();
+            if (e != null && e.isValid()) {
+                e.remove();
+            }
         }
         activeEntities.clear();
     }
 
     public void stopForPlayer(UUID targetUuid) {
         BukkitTask mainTask = activeTasks.remove(targetUuid);
-        if (mainTask != null) mainTask.cancel();
+        if (mainTask != null) {
+            mainTask.cancel();
+        }
 
         Set<BukkitTask> tomatoTasks = activeTomatoTasks.remove(targetUuid);
-        if (tomatoTasks != null) tomatoTasks.forEach(BukkitTask::cancel);
+        if (tomatoTasks != null) {
+            for (BukkitTask t : tomatoTasks) {
+                if (t != null) {
+                    t.cancel();
+                }
+            }
+        }
 
         activeClones.remove(targetUuid);
         Set<Entity> entities = activePlayerEntities.remove(targetUuid);
@@ -70,7 +81,9 @@ public class TomatoCeremony {
             for (Entity e : entities) {
                 if (e != null) {
                     activeEntities.remove(e);
-                    if (e.isValid()) e.remove();
+                    if (e.isValid()) {
+                        e.remove();
+                    }
                 }
             }
         }
@@ -86,19 +99,29 @@ public class TomatoCeremony {
         if (entity == null) return;
         activeEntities.remove(entity);
         Set<Entity> set = activePlayerEntities.get(targetUuid);
-        if (set != null) set.remove(entity);
-        if (entity.isValid()) entity.remove();
+        if (set != null) {
+            set.remove(entity);
+        }
+        if (entity.isValid()) {
+            entity.remove();
+        }
     }
 
     private List<Player> pickThreeRandomPlayers(Player target) {
         List<Player> pool = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (!p.getUniqueId().equals(target.getUniqueId())) pool.add(p);
+            if (!p.getUniqueId().equals(target.getUniqueId())) {
+                pool.add(p);
+            }
         }
         Collections.shuffle(pool);
-        if (pool.isEmpty()) pool.add(target);
+        if (pool.isEmpty()) {
+            pool.add(target);
+        }
         List<Player> chosen = new ArrayList<>(3);
-        for (int i = 0; i < 3; i++) chosen.add(pool.get(i % pool.size()));
+        for (int i = 0; i < 3; i++) {
+            chosen.add(pool.get(i % pool.size()));
+        }
         return chosen;
     }
 
@@ -116,10 +139,11 @@ public class TomatoCeremony {
         spawnLoc.setPitch(-8f);
 
         Mannequin npc = track(targetUuid, w.spawn(spawnLoc, Mannequin.class, m -> {
-            m.setProfile(donor.getPlayerProfile());
+            m.setProfile(ResolvableProfile.resolvableProfile(donor.getPlayerProfile()));
             m.setGravity(false);
             m.setSilent(true);
             m.setInvulnerable(true);
+            m.setImmovable(true);
             m.setCustomNameVisible(false);
             m.setRotation(yaw, -8f);
         }));
@@ -151,7 +175,12 @@ public class TomatoCeremony {
             id.setBrightness(new Display.Brightness(15, 15));
             id.setInterpolationDelay(0);
             id.setInterpolationDuration(2);
-            id.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(0.55f, 0.55f, 0.55f), new AxisAngle4f()));
+            id.setTransformation(new Transformation(
+                    new Vector3f(),
+                    new AxisAngle4f(),
+                    new Vector3f(0.55f, 0.55f, 0.55f),
+                    new AxisAngle4f()
+            ));
         }));
 
         Particle.DustOptions redTrail = new Particle.DustOptions(Color.fromRGB(0xDC2626), 1.35f);
@@ -179,8 +208,10 @@ public class TomatoCeremony {
                 w.spawnParticle(Particle.DUST, cur, 2, 0.04, 0.04, 0.04, 0, redTrail);
 
                 if (step >= 6) {
-                    w.spawnParticle(Particle.DUST, end, 24, 0.35, 0.4, 0.35, 0, new Particle.DustOptions(Color.fromRGB(0xB91C1C), 1.75f));
-                    w.spawnParticle(Particle.ITEM, end, 14, 0.25, 0.35, 0.25, 0.08, new ItemStack(Material.RED_DYE));
+                    w.spawnParticle(Particle.DUST, end, 24, 0.35, 0.4, 0.35, 0,
+                            new Particle.DustOptions(Color.fromRGB(0xB91C1C), 1.75f));
+                    w.spawnParticle(Particle.ITEM, end, 14, 0.25, 0.35, 0.25, 0.08,
+                            new ItemStack(Material.RED_DYE));
                     w.playSound(end, Sound.ENTITY_SLIME_SQUISH, 1.15f, 1.1f);
                     target.sendHurtAnimation(0f);
 
@@ -252,4 +283,4 @@ public class TomatoCeremony {
 
         activeTasks.put(uuid, task);
     }
-                                     }
+}
