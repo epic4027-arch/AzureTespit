@@ -135,8 +135,9 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             playerVls.clear();
             startPunishment(player, check, false);
         }
-                                                     }
-        private void notifyStaffUrgent(Player target, String reason) {
+    }
+
+    private void notifyStaffUrgent(Player target, String reason) {
         Component line = legacy.deserialize("&8&m----------------------------------------------");
         Component header = legacy.deserialize("&c&l⚠ ʜɪʟᴇ ᴛᴇꜱᴘɪᴛ ᴇᴅɪʟᴅɪ! &8» &e&l" + target.getName() + " &7hile yüzünden flaglandı!");
         Component detail = legacy.deserialize("&7Tespit Edilen Hile: &c" + reason + " &8| &7Durum: &eDonduruldu");
@@ -393,5 +394,4 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <bypass|test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-                                              }
-                                      
+            }
