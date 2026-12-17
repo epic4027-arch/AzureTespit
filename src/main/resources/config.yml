@@ -1,0 +1,123 @@
+# AzureAntiCheat Yapilandirmasi (False-Positive Korumali)
+debug: false
+
+exempt:
+  min-tps: 18.0
+  max-ping: 250
+  join-grace-ticks: 40
+  teleport-grace-ticks: 40
+  respawn-grace-ticks: 40
+  world-change-grace-ticks: 40
+  velocity-grace-ticks: 55
+  damage-grace-ticks: 45
+  wind-charge-grace-ticks: 60
+  # Bedrock / Geyser-Floodgate: "skip" (tamamen atla), "relax" (toleransi artir), "none"
+  bedrock-mode: "skip"
+  bedrock-relax-multiplier: 1.5
+  # Floodgate API bulunamazsa isim oneki ile yedek kontrol (bos = kapali)
+  bedrock-name-prefix: ""
+
+vl:
+  # Otomatik dondurma ve genel yayin cezalari varsayilan olarak KAPALI
+  auto-punish-enabled: false
+  # Sadece punishable: true olan kontrollerin ceza VL esigi
+  punish-threshold: 10
+  # Her kac tickte bir VL 1 azalir (400 tick = 20 sn)
+  decay-interval-ticks: 400
+  # Ayni oyuncuya ayni check icin staff alert cooldown (tick)
+  alert-cooldown-ticks: 20
+
+checks:
+  auto-totem:
+    enabled: true
+    punishable: false
+    max-refill-ticks: 2
+    window-pops: 3
+    required-fast-pops: 2
+    f-spam-window-ticks: 10
+    f-spam-min-swaps: 3
+    buffer-threshold: 1
+    inventory-walk:
+      enabled: false
+      min-move-ticks: 3
+      min-horiz-dist: 0.12
+      buffer-threshold: 2
+
+  anchor-aura:
+    enabled: true
+    punishable: false
+    ray-margin: 0.25
+    look-history-ticks: 4
+    buffer-threshold: 4
+    buffer-decay: 1
+
+  anchor-macro:
+    enabled: true
+    punishable: false
+    min-identical-cycles: 8
+    max-cycle-ticks: 6
+    reset-timeout-ticks: 25
+    buffer-threshold: 1
+    buffer-decay: 1
+
+  crystal-macro:
+    enabled: true
+    punishable: false
+    min-identical-cycles: 8
+    max-cycle-ticks: 6
+    reset-timeout-ticks: 25
+    buffer-threshold: 1
+    buffer-decay: 1
+
+  crystal-aura:
+    enabled: true
+    punishable: false
+    ray-margin: 0.25
+    look-history-ticks: 4
+    extra-reach-tolerance: 0.55
+    speed-compensation-multiplier: 1.5
+    max-lag-compensation-ticks: 10
+    buffer-threshold: 4
+    buffer-decay: 1
+
+  kill-aura-reach:
+    enabled: true
+    punishable: true
+    extra-reach-tolerance: 0.55
+    speed-compensation-multiplier: 1.5
+    max-lag-compensation-ticks: 10
+    # attack_range reflection ile okunamazsa _SPEAR esyalari icin yedek menzil
+    default-spear-reach: 4.5
+    buffer-threshold: 3
+    buffer-decay: 1
+
+  kill-aura-rotation:
+    enabled: true
+    punishable: true
+    ray-margin: 0.25
+    look-history-ticks: 4
+    min-horiz-dist: 1.65
+    buffer-threshold: 5
+    buffer-decay: 1
+
+  kill-aura-multi-target:
+    # Tick/lag artefakti, 1v2 PvP, mob farm ve mizrak yuzunden varsayilan KAPALI
+    enabled: false
+    punishable: false
+    buffer-threshold: 5
+
+  fly:
+    enabled: true
+    punishable: false
+    min-air-ticks: 26
+    max-fall-dy: -0.01
+    buffer-threshold: 8
+    buffer-decay: 1
+
+  boat-fly:
+    enabled: true
+    punishable: false
+    min-air-ticks: 18
+    min-rise-dy: 0.02
+    buffer-threshold: 6
+    buffer-decay: 1
