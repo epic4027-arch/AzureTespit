@@ -189,6 +189,7 @@ public class TomatoCeremony {
 
         Particle.DustOptions redTrail = new Particle.DustOptions(Color.fromRGB(0xDC2626), 1.35f);
         Set<BukkitTask> taskSet = activeTomatoTasks.computeIfAbsent(targetUuid, k -> ConcurrentHashMap.newKeySet());
+        final BukkitTask[] taskRef = new BukkitTask[1];
 
         BukkitRunnable runnable = new BukkitRunnable() {
             int step = 0;
@@ -197,7 +198,7 @@ public class TomatoCeremony {
             public void run() {
                 if (!tomato.isValid() || !target.isOnline() || !plugin.isPunished(targetUuid)) {
                     untrack(targetUuid, tomato);
-                    taskSet.remove(this);
+                    if (taskRef[0] != null) taskSet.remove(taskRef[0]);
                     cancel();
                     return;
                 }
@@ -220,12 +221,16 @@ public class TomatoCeremony {
                     target.sendHurtAnimation(0f);
 
                     untrack(targetUuid, tomato);
-                    taskSet.remove(this);
+                    if (taskRef[0] != null) taskSet.remove(taskRef[0]);
                     cancel();
                 }
             }
         };
-        taskSet.add(runnable.runTaskTimer(plugin, 0L, 1L));
+        BukkitTask scheduled = runnable.runTaskTimer(plugin, 0L, 1L);
+        taskRef[0] = scheduled;
+        if (!scheduled.isCancelled()) {
+            taskSet.add(scheduled);
+        }
     }
 
     public void play(Player target, Location freezeLoc, Runnable onFinish) {
@@ -287,5 +292,4 @@ public class TomatoCeremony {
 
         activeTasks.put(uuid, task);
     }
-            }
-                                                       
+}
