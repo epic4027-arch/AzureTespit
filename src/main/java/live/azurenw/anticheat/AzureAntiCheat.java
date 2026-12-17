@@ -39,18 +39,23 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     public static final int MAX_FLAGS = 10;
 
     private final LegacyComponentSerializer legacy = LegacyComponentSerializer.legacyAmpersand();
-    private final Map<UUID, Map<String, Integer>> violations = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Integer>> alertViolations = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Integer>> punishViolations = new ConcurrentHashMap<>();
+    private final Map<UUID, Map<String, Integer>> lastAlertTick = new ConcurrentHashMap<>();
     private final Map<UUID, Location> frozenCheaters = new ConcurrentHashMap<>();
     private final Map<UUID, BukkitTask> titleTasks = new ConcurrentHashMap<>();
     private final Set<UUID> bypassDisabledOverride = ConcurrentHashMap.newKeySet();
     private final Set<UUID> manualBypassPlayers = ConcurrentHashMap.newKeySet();
     private TomatoCeremony ceremony;
+    private CombatAndMoveChecks checks;
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
         this.ceremony = new TomatoCeremony(this);
+        this.checks = new CombatAndMoveChecks(this);
         Bukkit.getPluginManager().registerEvents(this, this);
-        Bukkit.getPluginManager().registerEvents(new CombatAndMoveChecks(this), this);
+        Bukkit.getPluginManager().registerEvents(this.checks, this);
 
         if (getCommand("tespit") != null) {
             getCommand("tespit").setExecutor(this::onTespitCommand);
@@ -61,18 +66,34 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             });
         }
 
+        long decayTicks = Math.max(20L, getConfig().getLong("vl.decay-interval-ticks", 400L));
         Bukkit.getScheduler().runTaskTimer(this, () -> {
-            for (var map : violations.values()) {
-                map.replaceAll((k, v) -> Math.max(0, v - 1));
-                map.entrySet().removeIf(entry -> entry.getValue() <= 0);
-            }
-        }, 400L, 400L);
+            decayMap(alertViolations);
+            decayMap(punishViolations);
+        }, decayTicks, decayTicks);
+    }
+
+    private void decayMap(Map<UUID, Map<String, Integer>> root) {
+        for (var map : root.values()) {
+            map.replaceAll((k, v) -> Math.max(0, v - 1));
+            map.entrySet().removeIf(entry -> entry.getValue() <= 0);
+        }
     }
 
     @Override
     public void onDisable() {
         titleTasks.values().forEach(BukkitTask::cancel);
         titleTasks.clear();
+
+        for (UUID uuid : frozenCheaters.keySet()) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null && p.isOnline()) {
+                p.setGravity(true);
+                p.clearTitle();
+            }
+        }
+        frozenCheaters.clear();
+
         if (ceremony != null) {
             ceremony.cleanupAll();
         }
@@ -80,6 +101,42 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
 
     public LegacyComponentSerializer getLegacy() {
         return legacy;
+    }
+
+    public double getCurrentTps() {
+        double[] tps = Bukkit.getTPS();
+        return tps.length > 0 ? tps[0] : 20.0;
+    }
+
+    public boolean isDebugEnabled() {
+        return getConfig().getBoolean("debug", false);
+    }
+
+    public boolean isAutoPunishEnabled() {
+        return getConfig().getBoolean("vl.auto-punish-enabled", false);
+    }
+
+    public int getPunishThreshold() {
+        return Math.max(1, getConfig().getInt("vl.punish-threshold", MAX_FLAGS));
+    }
+
+    public boolean isCheckEnabled(String checkKey) {
+        return getConfig().getBoolean("checks." + checkKey + ".enabled", true);
+    }
+
+    public boolean isCheckPunishable(String checkKey) {
+        return getConfig().getBoolean("checks." + checkKey + ".punishable", false);
+    }
+
+    public void debugLog(Player player, String check, String signal, String threshold, int buffer, int bufferMax) {
+        if (!isDebugEnabled()) return;
+        String msg = String.format(
+                Locale.US,
+                "[DEBUG] oyuncu=%s check=%s sinyal=%s esik=%s buffer=%d/%d ping=%dms tps=%.2f tick=%d",
+                player.getName(), check, signal, threshold, buffer, bufferMax,
+                player.getPing(), getCurrentTps(), Bukkit.getCurrentTick()
+        );
+        getLogger().info(msg);
     }
 
     public boolean isPunished(UUID uuid) {
@@ -98,6 +155,12 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
                 || player.hasPermission("group.rehber");
     }
 
+    private boolean canReleaseWithBan(Player player) {
+        return isStaff(player)
+                || player.hasPermission("bukkit.command.ban")
+                || player.hasPermission("essentials.ban");
+    }
+
     public boolean hasBypass(Player player) {
         UUID uuid = player.getUniqueId();
         if (bypassDisabledOverride.contains(uuid)) {
@@ -113,27 +176,56 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     }
 
     public void flag(Player player, String check, String detail) {
+        flag(player, check.toLowerCase(Locale.ROOT), check, detail);
+    }
+
+    public void flag(Player player, String checkKey, String displayName, String detail) {
         UUID uuid = player.getUniqueId();
-        if (isPunished(uuid) || hasBypass(player)) return;
+        if (isPunished(uuid) || hasBypass(player) || !isCheckEnabled(checkKey)) return;
 
-        Map<String, Integer> playerVls = violations.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
-        int vl = playerVls.getOrDefault(check, 0) + 1;
-        playerVls.put(check, vl);
+        Map<String, Integer> pAlertVls = alertViolations.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+        int alertVl = pAlertVls.getOrDefault(displayName, 0) + 1;
+        pAlertVls.put(displayName, alertVl);
 
-        Component alert = legacy.deserialize(
-                "&b&lᴀᴢᴜʀᴇɴᴡ &8» &e" + player.getName() + " &7başarısız oldu: &c" + check
-                        + " &8(&e" + vl + "/" + MAX_FLAGS + "&8) &7[" + detail + "]"
-        );
-        Bukkit.getConsoleSender().sendMessage(alert);
-        for (Player staff : Bukkit.getOnlinePlayers()) {
-            if (isStaff(staff)) {
-                staff.sendMessage(alert);
+        boolean punishable = isCheckPunishable(checkKey);
+        int punishThreshold = getPunishThreshold();
+        int punishVl = 0;
+
+        if (punishable) {
+            Map<String, Integer> pPunishVls = punishViolations.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+            punishVl = pPunishVls.getOrDefault(displayName, 0) + 1;
+            pPunishVls.put(displayName, punishVl);
+        }
+
+        int currentTick = Bukkit.getCurrentTick();
+        int alertCooldown = Math.max(0, getConfig().getInt("vl.alert-cooldown-ticks", 20));
+        Map<String, Integer> cooldownMap = lastAlertTick.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
+        int prevAlert = cooldownMap.getOrDefault(displayName, -10000);
+
+        if (currentTick - prevAlert >= alertCooldown) {
+            cooldownMap.put(displayName, currentTick);
+            String modeTag = (punishable && isAutoPunishEnabled())
+                    ? "&e" + punishVl + "/" + punishThreshold + " &8| &7Uyarı: " + alertVl
+                    : "&e" + alertVl + " &8| &7Sadece Uyarı";
+
+            Component alert = legacy.deserialize(
+                    "&b&lᴀᴢᴜʀᴇɴᴡ &8» &e" + player.getName() + " &7başarısız oldu: &c" + displayName
+                            + " &8(" + modeTag + "&8) &7[" + detail + " | " + player.getPing() + "ms | "
+                            + String.format(Locale.US, "%.1f TPS", getCurrentTps()) + "]"
+            );
+            Bukkit.getConsoleSender().sendMessage(alert);
+            for (Player staff : Bukkit.getOnlinePlayers()) {
+                if (isStaff(staff)) {
+                    staff.sendMessage(alert);
+                }
             }
         }
 
-        if (vl >= MAX_FLAGS) {
-            playerVls.clear();
-            startPunishment(player, check, false);
+        if (isAutoPunishEnabled() && punishable && punishVl >= punishThreshold) {
+            pAlertVls.clear();
+            Map<String, Integer> pPunishVls = punishViolations.get(uuid);
+            if (pPunishVls != null) pPunishVls.clear();
+            startPunishment(player, displayName, false);
         }
     }
 
@@ -162,7 +254,6 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
             }
         }
     }
-
     public void startPunishment(Player target, String reason, boolean isTest) {
         UUID uuid = target.getUniqueId();
         if (isPunished(uuid)) return;
@@ -261,8 +352,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onBanCommandPlayer(PlayerCommandPreprocessEvent e) {
-        checkBanCommandAndRelease(e.getMessage());
+    public void onFrozenCommandBlock(PlayerCommandPreprocessEvent e) {
         Player p = e.getPlayer();
         if (isPunished(p.getUniqueId())) {
             String raw = e.getMessage().toLowerCase(Locale.ROOT).trim();
@@ -275,7 +365,14 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBanCommandPlayer(PlayerCommandPreprocessEvent e) {
+        if (canReleaseWithBan(e.getPlayer())) {
+            checkBanCommandAndRelease(e.getMessage());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBanCommandConsole(ServerCommandEvent e) {
         checkBanCommandAndRelease(e.getCommand());
     }
@@ -307,11 +404,27 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         UUID uuid = e.getPlayer().getUniqueId();
-        violations.remove(uuid);
+        alertViolations.remove(uuid);
+        punishViolations.remove(uuid);
+        lastAlertTick.remove(uuid);
+
         if (isPunished(uuid)) {
+            String name = e.getPlayer().getName();
             releaseForBan(uuid);
-            Bukkit.broadcast(legacy.deserialize("&c&lᴀᴢᴜʀᴇɴᴡ &8» &e" + e.getPlayer().getName() + " &7hile tespitinde oyundan kaçtığı için yasaklandı!"));
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + e.getPlayer().getName() + " Hile Tespiti (Oyundan Çıkış)");
+
+            // Otomatik ban kaldirildi: yetkili incelemesi ve manuel karar icin log + bildirim
+            getLogger().warning(name + " hile tespiti (dondurulmus) sirasinda oyundan cikti! Otomatik ban atilmadi.");
+            Component staffMsg = legacy.deserialize(
+                    "&c&lᴀᴢᴜʀᴇɴᴡ &8» &e" + name + " &7hile tespiti sırasında oyundan çıktı! &8(&7Otomatik ban kapalı, manuel inceleme gerekir&8)"
+            ).append(legacy.deserialize(" &c&l[YASAKLA]")
+                    .clickEvent(ClickEvent.suggestCommand("/yasakla " + name + " Hile Tespiti (Oyundan Çıkış)"))
+                    .hoverEvent(HoverEvent.showText(legacy.deserialize("&7Manuel yasaklama komutunu hazırla"))));
+
+            for (Player staff : Bukkit.getOnlinePlayers()) {
+                if (isStaff(staff)) {
+                    staff.sendMessage(staffMsg);
+                }
+            }
         }
     }
 
@@ -370,7 +483,7 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
                 sender.sendMessage(legacy.deserialize("&cOyuncu çevrimiçi değil!"));
                 return true;
             }
-            var map = violations.getOrDefault(target.getUniqueId(), Map.of());
+            var map = alertViolations.getOrDefault(target.getUniqueId(), Map.of());
             sender.sendMessage(legacy.deserialize("&b&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7Flag Durumu: &f" + (map.isEmpty() ? "Temiz" : map)));
             return true;
         }
@@ -378,9 +491,15 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         if (sub.equals("temizle")) {
             Player target = args.length >= 2 ? Bukkit.getPlayer(args[1]) : (sender instanceof Player p ? p : null);
             if (target != null) {
-                violations.remove(target.getUniqueId());
-                if (isPunished(target.getUniqueId())) {
-                    releaseForBan(target.getUniqueId());
+                UUID tUuid = target.getUniqueId();
+                alertViolations.remove(tUuid);
+                punishViolations.remove(tUuid);
+                lastAlertTick.remove(tUuid);
+                if (checks != null) {
+                    checks.clearPlayer(tUuid);
+                }
+                if (isPunished(tUuid)) {
+                    releaseForBan(tUuid);
                     sender.sendMessage(legacy.deserialize("&a&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7dondurulması kaldırıldı ve uyarıları sıfırlandı."));
                 } else {
                     sender.sendMessage(legacy.deserialize("&a&lᴀᴢᴜʀᴇɴᴡ &8» &e" + target.getName() + " &7uyarıları sıfırlandı."));
@@ -394,4 +513,4 @@ public class AzureAntiCheat extends JavaPlugin implements Listener {
         sender.sendMessage(legacy.deserialize("&eKullanım: &f/tespit <bypass|test|bilgi|temizle> [oyuncu]"));
         return true;
     }
-            }
+}
